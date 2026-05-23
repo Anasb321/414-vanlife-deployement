@@ -1,0 +1,59 @@
+version: '3.8'
+
+services:
+  db:
+    image: mysql:8.0
+    container_name: vanlife-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    networks:
+      - vanlife-network
+    volumes: # Permet de conserver les données de la base même si on éteint le conteneur
+      - vanlife_db_data:/var/lib/mysql
+    healthcheck: # Vérifie que MySQL est prêt à accepter des connexions
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    image: 6330360/414-vanlife-api:1.0
+    container_name: vanlife-api
+    restart: unless-stopped
+    environment:
+      # L'hôte est "db" car c'est le nom du service défini juste au-dessus
+      DB_HOST: db 
+      DB_PORT: 3306
+      DB_USERNAME: ${MYSQL_USER}
+      DB_PASSWORD: ${MYSQL_PASSWORD}
+      DB_NAME: ${MYSQL_DATABASE}
+    networks:
+      - vanlife-network
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        # L'API attendra que le healthcheck de la DB soit valide avant de démarrer
+        condition: service_healthy 
+
+  frontend:
+    image: 6330360/414-vanlife-frontend:1.0
+    container_name: vanlife-frontend
+    restart: unless-stopped
+    networks:
+      - vanlife-network
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+
+volumes:
+  vanlife_db_data:
+
+networks:
+  vanlife-network:
+    driver: bridge
